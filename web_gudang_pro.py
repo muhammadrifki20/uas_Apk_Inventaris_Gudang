@@ -1,403 +1,537 @@
-from docx import Document
-from docx.shared import Pt, Cm, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.oxml.ns import qn
-from docx.oxml import OxmlElement
+import streamlit as st
+import os
+from datetime import datetime
+from gtts import gTTS
 
 # ============================================================
-# FUNGSI BANTU
+# KONFIGURASI HALAMAN
 # ============================================================
-def set_cell_background(cell, color_hex):
-    tcPr = cell._tc.get_or_add_tcPr()
-    shd = OxmlElement('w:shd')
-    shd.set(qn('w:val'), 'clear')
-    shd.set(qn('w:color'), 'auto')
-    shd.set(qn('w:fill'), color_hex)
-    tcPr.append(shd)
-
-def add_heading(doc, text, level=1):
-    h = doc.add_heading(text, level=level)
-    for run in h.runs:
-        run.font.color.rgb = RGBColor(0x1F, 0x3A, 0x5F)
-    return h
-
-def add_paragraph(doc, text, bold=False, italic=False, align=None):
-    p = doc.add_paragraph()
-    run = p.add_run(text)
-    run.bold = bold
-    run.italic = italic
-    if align:
-        p.alignment = align
-    return p
-
-def add_bullet(doc, text):
-    return doc.add_paragraph(text, style='List Bullet')
-
-def add_number(doc, text):
-    return doc.add_paragraph(text, style='List Number')
-
-def add_code_block(doc, code):
-    p = doc.add_paragraph()
-    run = p.add_run(code)
-    run.font.name = 'Courier New'
-    run.font.size = Pt(9)
-    p.paragraph_format.left_indent = Cm(1)
-    return p
+st.set_page_config(
+    page_title="Gudang Peralatan Sekolah — Sistem Inventaris",
+    page_icon="🏫",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
 # ============================================================
-# INISIALISASI DOKUMEN
+# CSS: LATAR BELAKANG BERTEMA GUDANG/SEKOLAH + DESAIN PROFESIONAL
 # ============================================================
-doc = Document()
-
-for section in doc.sections:
-    section.top_margin = Cm(2.5)
-    section.bottom_margin = Cm(2.5)
-    section.left_margin = Cm(3)
-    section.right_margin = Cm(2.5)
-
-style = doc.styles['Normal']
-style.font.name = 'Times New Roman'
-style.font.size = Pt(12)
-style.element.rPr.rFonts.set(qn('w:eastAsia'), 'Times New Roman')
-
-# ============================================================
-# HALAMAN SAMPUL
-# ============================================================
-for _ in range(3):
-    doc.add_paragraph()
-
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("LAPORAN PROYEK AKHIR SEMESTER")
-r.bold = True; r.font.size = Pt(18)
-
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("MATA KULIAH STRUKTUR DATA")
-r.bold = True; r.font.size = Pt(16)
-
-doc.add_paragraph()
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("─" * 50)
-r.font.size = Pt(12)
-
-doc.add_paragraph()
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("Aplikasi Gudang Peralatan Sekolah Berbasis Python\ndengan Algoritma Searching dan Sorting")
-r.bold = True; r.font.size = Pt(14)
-
-doc.add_paragraph()
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("Tema: Inventaris Barang (Tema 3)")
-r.font.size = Pt(12)
-
-for _ in range(3):
-    doc.add_paragraph()
-
-info = doc.add_paragraph()
-info.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = info.add_run("Disusun oleh:\n\nNIM     : [ISI NIM]\nNama    : [ISI NAMA]\nProgram Studi: Teknik Informatika S-1\nSemester: 3")
-r.font.size = Pt(12)
-
-for _ in range(3):
-    doc.add_paragraph()
-
-p = doc.add_paragraph()
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("2026")
-r.bold = True; r.font.size = Pt(14)
-
-doc.add_page_break()
+st.markdown("""
+<style>
+    .stApp {
+        background:
+            linear-gradient(rgba(15, 30, 55, 0.72), rgba(15, 30, 55, 0.78)),
+            url("https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=1920&q=80");
+        background-size: cover;
+        background-position: center;
+        background-attachment: fixed;
+    }
+    .glass {
+        background: rgba(255, 255, 255, 0.90);
+        backdrop-filter: blur(12px);
+        border-radius: 16px;
+        padding: 22px;
+        border: 1px solid rgba(255,255,255,0.4);
+        box-shadow: 0 8px 32px rgba(0,0,0,0.28);
+        margin-bottom: 18px;
+    }
+    h1, h2, h3 { font-family: 'Segoe UI', Tahoma, sans-serif; letter-spacing: 0.4px; }
+    .kpi-card {
+        border-radius: 16px; padding: 20px 22px; color: #1e293b;
+        box-shadow: 0 8px 26px rgba(0,0,0,0.25); border-left: 6px solid;
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .kpi-card:hover { transform: translateY(-5px); box-shadow: 0 14px 34px rgba(0,0,0,0.35); }
+    .kpi-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 700; color: #475569; }
+    .kpi-value { font-size: 1.85rem; font-weight: 800; margin-top: 6px; }
+    .kpi-blue   { background: linear-gradient(135deg,#e0eafc,#cfdef3); border-color:#2563eb; }
+    .kpi-green  { background: linear-gradient(135deg,#d4fc79,#96e6a1); border-color:#16a34a; }
+    .kpi-orange { background: linear-gradient(135deg,#ffe259,#ffa751); border-color:#d97706; }
+    .kpi-purple { background: linear-gradient(135deg,#e0c3fc,#8ec5fc); border-color:#7c3aed; }
+    [data-testid="stSidebar"] { background: linear-gradient(180deg, rgba(15,30,55,0.96), rgba(30,58,100,0.96)); }
+    [data-testid="stSidebar"] * { color: #f1f5f9 !important; }
+    .stButton>button {
+        background: linear-gradient(135deg, #1e3c72, #2a5298); color: white; border: none;
+        border-radius: 10px; padding: 10px 18px; font-weight: 600; transition: all 0.25s ease;
+    }
+    .stButton>button:hover {
+        background: linear-gradient(135deg, #16325c, #1e3c72);
+        transform: translateY(-2px); box-shadow: 0 6px 18px rgba(30,60,114,0.45);
+    }
+    .stTabs [data-baseweb="tab-list"] { gap: 6px; background: rgba(255,255,255,0.85); padding: 8px; border-radius: 12px; }
+    .stTabs [data-baseweb="tab"] { border-radius: 8px; padding: 10px 16px; font-weight: 600; }
+    [data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+    .algo-card {
+        background: rgba(255,255,255,0.95); border-radius: 14px; padding: 18px 22px;
+        margin-bottom: 14px; border-left: 6px solid #2563eb; box-shadow: 0 6px 22px rgba(0,0,0,0.2);
+    }
+    .algo-card h4 { margin: 0 0 6px 0; color: #1e3c72; }
+    .algo-card p  { margin: 0; color: #334155; font-size: 0.95rem; }
+    .algo-linear    { border-color: #2563eb; }
+    .algo-binary    { border-color: #7c3aed; }
+    .algo-bubble    { border-color: #d97706; }
+    .algo-insertion { border-color: #16a34a; }
+</style>
+""", unsafe_allow_html=True)
 
 # ============================================================
-# BAB I PENDAHULUAN
+# DATA UJI (22 PERALATAN SEKOLAH)
 # ============================================================
-add_heading(doc, "BAB I\nPENDAHULUAN", level=1)
+if "peralatan" not in st.session_state:
+    st.session_state.peralatan = [
+        {"kode": "ALT001", "nama": "Meja Siswa", "kategori": "Furnitur", "harga": 250000, "stok": 40},
+        {"kode": "ALT002", "nama": "Kursi Siswa", "kategori": "Furnitur", "harga": 150000, "stok": 45},
+        {"kode": "ALT003", "nama": "Meja Guru", "kategori": "Furnitur", "harga": 450000, "stok": 8},
+        {"kode": "ALT004", "nama": "Kursi Guru", "kategori": "Furnitur", "harga": 300000, "stok": 10},
+        {"kode": "ALT005", "nama": "Papan Tulis Putih", "kategori": "Furnitur", "harga": 500000, "stok": 6},
+        {"kode": "ALT006", "nama": "Proyektor LCD", "kategori": "Elektronik", "harga": 4500000, "stok": 4},
+        {"kode": "ALT007", "nama": "Laptop Sekolah", "kategori": "Elektronik", "harga": 6500000, "stok": 15},
+        {"kode": "ALT008", "nama": "Printer Laser", "kategori": "Elektronik", "harga": 2500000, "stok": 3},
+        {"kode": "ALT009", "nama": "Speaker Aktif", "kategori": "Elektronik", "harga": 750000, "stok": 5},
+        {"kode": "ALT010", "nama": "Kabel HDMI 5m", "kategori": "Elektronik", "harga": 75000, "stok": 12},
+        {"kode": "ALT011", "nama": "Mikroskop Lab", "kategori": "Lab", "harga": 1800000, "stok": 10},
+        {"kode": "ALT012", "nama": "Gelas Ukur 500ml", "kategori": "Lab", "harga": 45000, "stok": 25},
+        {"kode": "ALT013", "nama": "Tabung Reaksi", "kategori": "Lab", "harga": 35000, "stok": 30},
+        {"kode": "ALT014", "nama": "Jas Lab", "kategori": "Lab", "harga": 85000, "stok": 20},
+        {"kode": "ALT015", "nama": "Bola Sepak", "kategori": "Olahraga", "harga": 120000, "stok": 12},
+        {"kode": "ALT016", "nama": "Bola Basket", "kategori": "Olahraga", "harga": 180000, "stok": 8},
+        {"kode": "ALT017", "nama": "Net Bulu Tangkis", "kategori": "Olahraga", "harga": 150000, "stok": 6},
+        {"kode": "ALT018", "nama": "Raket Badminton", "kategori": "Olahraga", "harga": 220000, "stok": 14},
+        {"kode": "ALT019", "nama": "Sapu Lantai", "kategori": "Kebersihan", "harga": 25000, "stok": 20},
+        {"kode": "ALT020", "nama": "Pel Lantai", "kategori": "Kebersihan", "harga": 35000, "stok": 15},
+        {"kode": "ALT021", "nama": "Tempat Sampah", "kategori": "Kebersihan", "harga": 45000, "stok": 18},
+        {"kode": "ALT022", "nama": "Alat Tulis Kantor (ATK) Paket", "kategori": "ATK", "harga": 50000, "stok": 25},
+    ]
 
-add_heading(doc, "1.1 Latar Belakang", level=2)
-add_paragraph(doc,
-    "Pengelolaan peralatan sekolah pada gudang sarana dan prasarana masih sering dilakukan "
-    "secara manual menggunakan buku catatan atau spreadsheet sederhana. Metode tersebut rentan "
-    "terhadap kesalahan pencatatan, sulit dicari kembali, dan tidak efisien ketika jumlah "
-    "peralatan bertambah serta sering terjadi peminjaman oleh siswa maupun guru. Oleh karena itu "
-    "diperlukan aplikasi berbasis Python yang mampu mengelola data peralatan sekolah sekaligus "
-    "menerapkan algoritma pencarian dan pengurutan untuk meningkatkan efisiensi.")
-
-add_heading(doc, "1.2 Rumusan Masalah", level=2)
-for t in [
-    "Bagaimana merancang struktur data untuk menyimpan record peralatan sekolah secara terorganisir?",
-    "Bagaimana menerapkan Linear Search dan Binary Search pada data peralatan?",
-    "Bagaimana menerapkan dua algoritma sorting manual tanpa fungsi bawaan Python?",
-    "Bagaimana membangun menu interaktif untuk mengelola data peralatan (CRUD) beserta pencatatan peminjaman dan pengambilan?",
-]:
-    add_bullet(doc, t)
-
-add_heading(doc, "1.3 Tujuan", level=2)
-for t in [
-    "Membangun aplikasi gudang peralatan sekolah berbasis Python.",
-    "Menerapkan Linear Search dan Binary Search untuk pencarian data.",
-    "Menerapkan Bubble Sort dan Insertion Sort secara manual.",
-    "Menyediakan menu CRUD yang interaktif dan tervalidasi.",
-    "Menyediakan fitur pencatatan stok masuk, pengambilan, peminjaman, dan pengembalian.",
-]:
-    add_number(doc, t)
-
-# ============================================================
-# BAB II ANALISIS DAN PERANCANGAN
-# ============================================================
-add_heading(doc, "BAB II\nANALISIS DAN PERANCANGAN", level=1)
-
-add_heading(doc, "2.1 Deskripsi Studi Kasus", level=2)
-add_paragraph(doc,
-    "Aplikasi digunakan untuk mengelola data peralatan pada gudang sekolah. Setiap peralatan "
-    "memiliki atribut: kode barang, nama, kategori, harga, dan stok. Pengguna dapat menambah, "
-    "menampilkan, mencari, mengurutkan, mengubah, dan menghapus data peralatan melalui menu "
-    "berbasis teks, serta mencatat transaksi peminjaman dan pengambilan barang.")
-
-add_heading(doc, "2.2 Kebutuhan Sistem", level=2)
-add_paragraph(doc, "Kebutuhan fungsional:", bold=True)
-for t in [
-    "Tambah data peralatan baru.",
-    "Tampilkan seluruh data dalam bentuk tabel.",
-    "Cari peralatan menggunakan Linear Search dan Binary Search.",
-    "Urutkan data menggunakan Bubble Sort dan Insertion Sort.",
-    "Ubah dan hapus data peralatan.",
-    "Catat stok masuk, pengambilan, peminjaman, dan pengembalian.",
-    "Tampilkan riwayat transaksi.",
-    "Keluar program dengan aman.",
-]:
-    add_bullet(doc, t)
-
-add_paragraph(doc, "Kebutuhan non-fungsional:", bold=True)
-for t in [
-    "Berjalan pada terminal/console (versi wajib) dan web interaktif (nilai tambah).",
-    "Data uji minimal 20 record.",
-    "Tidak menggunakan fungsi sort()/sorted() bawaan.",
-    "Terdapat validasi input sederhana.",
-]:
-    add_bullet(doc, t)
-
-add_heading(doc, "2.3 Struktur Data", level=2)
-add_paragraph(doc,
-    "Data disimpan dalam bentuk List of Dictionary. List digunakan sebagai wadah utama agar data "
-    "dapat diiterasi dan diindeks, sedangkan Dictionary menyimpan atribut setiap peralatan dalam "
-    "pasangan key-value sehingga mudah diakses berdasarkan nama atribut.")
-
-tabel_sd = doc.add_table(rows=6, cols=3)
-tabel_sd.style = 'Table Grid'
-header = ["Atribut", "Tipe Data", "Keterangan"]
-rows_sd = [
-    ["kode", "string", "Kode unik barang (contoh ALT001)"],
-    ["nama", "string", "Nama peralatan"],
-    ["kategori", "string", "Kategori peralatan"],
-    ["harga", "integer", "Harga peralatan (rupiah)"],
-    ["stok", "integer", "Jumlah stok tersedia"],
-]
-for j, h in enumerate(header):
-    c = tabel_sd.cell(0, j); c.text = ""
-    r = c.paragraphs[0].add_run(h); r.bold = True
-    set_cell_background(c, "1F3A5F"); r.font.color.rgb = RGBColor(255,255,255)
-for i, row in enumerate(rows_sd, start=1):
-    for j, val in enumerate(row):
-        tabel_sd.cell(i, j).text = val
-
-add_heading(doc, "2.4 Flowchart (Deskripsi Alur)", level=2)
-add_paragraph(doc,
-    "Program dimulai → menampilkan menu utama → pengguna memilih menu → "
-    "jika pilih 1 (Tambah Data) → input data → validasi → simpan ke list → kembali ke menu. "
-    "Jika pilih 3 (Searching) → pilih Linear/Binary → lakukan pencarian → tampilkan hasil. "
-    "Jika pilih 4 (Sorting) → pilih atribut → jalankan algoritma → tampilkan data terurut. "
-    "Jika pilih 5 (Transaksi) → catat peminjaman/pengambilan → stok berkurang → riwayat tercatat. "
-    "Jika pilih 0 (Keluar) → program berhenti.")
-
-add_heading(doc, "2.5 Pseudocode Algoritma Utama", level=2)
-pseudo = """FUNCTION linear_search(data, atribut, kunci)
-    FOR setiap item IN data DO
-        IF item[atribut] == kunci THEN
-            RETURN item, indeks
-    END FOR
-    RETURN None, -1
-
-FUNCTION bubble_sort(data, atribut)
-    arr <- salinan data
-    FOR i FROM 0 TO n-2 DO
-        FOR j FROM 0 TO n-i-2 DO
-            IF arr[j][atribut] > arr[j+1][atribut] THEN
-                TUKAR arr[j] DAN arr[j+1]
-    RETURN arr
-
-FUNCTION binary_search(data, atribut, kunci)
-    arr <- bubble_sort(data, atribut)   // wajib terurut dulu
-    low <- 0; high <- n - 1
-    WHILE low <= high DO
-        mid <- (low + high) / 2
-        IF arr[mid][atribut] == kunci THEN RETURN arr[mid], mid
-        ELSE IF arr[mid][atribut] < kunci THEN low <- mid + 1
-        ELSE high <- mid - 1
-    RETURN None, -1
-
-FUNCTION insertion_sort(data, atribut)
-    arr <- salinan data
-    FOR i FROM 1 TO n-1 DO
-        key <- arr[i]; j <- i - 1
-        WHILE j >= 0 AND arr[j][atribut] > key[atribut] DO
-            arr[j+1] <- arr[j]; j <- j - 1
-        arr[j+1] <- key
-    RETURN arr"""
-add_code_block(doc, pseudo)
+if "riwayat" not in st.session_state:
+    st.session_state.riwayat = [
+        {"tanggal": "2026-12-01 08:30", "jenis": "PEMINJAMAN", "kode": "ALT006",
+         "nama_barang": "Proyektor LCD", "nama_orang": "Pak Budi (Guru Matematika)",
+         "jumlah": 1, "keterangan": "Presentasi kelas XII IPA"},
+        {"tanggal": "2026-12-02 10:15", "jenis": "PENGAMBILAN", "kode": "ALT019",
+         "nama_barang": "Sapu Lantai", "nama_orang": "Pak Joko (Petugas)",
+         "jumlah": 2, "keterangan": "Pembersihan rutin"},
+    ]
 
 # ============================================================
-# BAB III IMPLEMENTASI
+# ALGORITMA WAJIB (MANUAL, TANPA .sort() / sorted())
 # ============================================================
-add_heading(doc, "BAB III\nIMPLEMENTASI", level=1)
+def linear_search(data, atribut, kunci):
+    kunci_str = str(kunci).lower()
+    for i, item in enumerate(data):
+        if str(item[atribut]).lower() == kunci_str:
+            return item, i
+    return None, -1
 
-add_heading(doc, "3.1 Struktur Program", level=2)
-add_paragraph(doc,
-    "Program terdiri dari beberapa fungsi utama: tambah_data(), tampilkan_data(), "
-    "linear_search(), binary_search(), bubble_sort(), insertion_sort(), ubah_data(), "
-    "hapus_data(), catat_stok_masuk(), catat_pengambilan(), catat_peminjaman(), "
-    "catat_pengembalian(), serta menu_utama() sebagai pengendali alur.")
+def bubble_sort(data, atribut, ascending=True):
+    arr = [dict(item) for item in data]
+    n = len(arr)
+    for i in range(n - 1):
+        for j in range(0, n - i - 1):
+            kondisi = arr[j][atribut] > arr[j + 1][atribut] if ascending else arr[j][atribut] < arr[j + 1][atribut]
+            if kondisi:
+                arr[j], arr[j + 1] = arr[j + 1], arr[j]
+    return arr
 
-add_heading(doc, "3.2 Implementasi Searching", level=2)
-add_paragraph(doc,
-    "Linear Search memeriksa elemen satu per satu dari awal hingga akhir dengan kompleksitas "
-    "O(n). Binary Search bekerja dengan membagi dua ruang pencarian menggunakan indeks low, "
-    "high, dan mid sehingga kompleksitasnya O(log n). Sebelum Binary Search dijalankan, "
-    "data harus diurutkan terlebih dahulu menggunakan Bubble Sort.")
+def insertion_sort(data, atribut, ascending=True):
+    arr = [dict(item) for item in data]
+    for i in range(1, len(arr)):
+        key = arr[i]
+        j = i - 1
+        while j >= 0 and ((arr[j][atribut] > key[atribut]) if ascending else (arr[j][atribut] < key[atribut])):
+            arr[j + 1] = arr[j]
+            j -= 1
+        arr[j + 1] = key
+    return arr
 
-add_code_block(doc,
-"""def binary_search(data, atribut, kunci):
-    arr = bubble_sort(data, atribut)  # WAJIB urut dulu
+def binary_search(data, atribut, kunci):
+    arr = bubble_sort(data, atribut, True)  # WAJIB urut dulu
+    if not arr:
+        return None, -1
+    try:
+        kunci_cmp = type(arr[0][atribut])(kunci)
+    except (ValueError, TypeError):
+        kunci_cmp = kunci
     low, high = 0, len(arr) - 1
     while low <= high:
         mid = (low + high) // 2
-        if arr[mid][atribut] == kunci:
+        if arr[mid][atribut] == kunci_cmp:
             return arr[mid], mid
-        elif arr[mid][atribut] < kunci:
+        elif arr[mid][atribut] < kunci_cmp:
             low = mid + 1
         else:
             high = mid - 1
-    return None, -1""")
-
-add_heading(doc, "3.3 Implementasi Sorting", level=2)
-add_paragraph(doc,
-    "Bubble Sort membandingkan dua elemen bersebelahan dan menukarnya jika urutannya salah, "
-    "sedangkan Insertion Sort menyisipkan elemen ke posisi yang tepat pada bagian yang sudah "
-    "terurut. Kedua algoritma ditulis manual tanpa menggunakan fungsi sort()/sorted() bawaan Python.")
-
-add_heading(doc, "3.4 Menu Aplikasi", level=2)
-add_paragraph(doc,
-    "Menu utama menampilkan pilihan: Tambah Data, Tampilkan Data, Cari Data, Urutkan Data, "
-    "Transaksi, Riwayat, Ubah Data, Hapus Data, dan Keluar. Setiap pilihan memanggil fungsi "
-    "yang sesuai dan program selalu kembali ke menu utama.")
-
-add_heading(doc, "3.5 Screenshot Program", level=2)
-add_paragraph(doc, "[Sisipkan screenshot hasil menjalankan aplikasi di sini]")
-add_paragraph(doc, "Contoh: screenshot menu utama, tabel data, hasil Linear Search, "
-                   "hasil Binary Search, hasil Bubble Sort, hasil Insertion Sort, "
-                   "catat peminjaman, dan riwayat transaksi.")
-
-add_heading(doc, "3.6 Fitur Tambahan (Nilai Plus)", level=2)
-for t in [
-    "Pencatatan stok masuk (restock peralatan).",
-    "Pencatatan pengambilan peralatan oleh siswa/guru/petugas.",
-    "Pencatatan peminjaman dengan nama peminjam, barang, jumlah, dan keterangan.",
-    "Pencatatan pengembalian barang pinjaman.",
-    "Riwayat seluruh transaksi gudang.",
-    "Antarmuka web interaktif dengan Streamlit (opsional nilai tambah).",
-]:
-    add_bullet(doc, t)
+    return None, -1
 
 # ============================================================
-# BAB IV PENGUJIAN DAN PEMBAHASAN
+# UTILITAS
 # ============================================================
-add_heading(doc, "BAB IV\nPENGUJIAN DAN PEMBAHASAN", level=1)
+def format_rupiah(n):
+    return f"Rp {n:,.0f}".replace(",", ".")
 
-add_heading(doc, "4.1 Skenario Pengujian", level=2)
-uji = [
-    ("No", "Fitur yang Diuji", "Input", "Hasil yang Diharapkan", "Status"),
-    ("1", "Tambah Data", "ALT023, Proyektor Mini, 3000000, 5", "Data bertambah", "Berhasil"),
-    ("2", "Tampilkan Data", "-", "22+ record tampil", "Berhasil"),
-    ("3", "Linear Search", "ALT005", "Ditemukan Papan Tulis", "Berhasil"),
-    ("4", "Binary Search", "ALT015", "Ditemukan Bola Sepak", "Berhasil"),
-    ("5", "Binary Search (tidak ada)", "ALT999", "Pesan tidak ditemukan", "Berhasil"),
-    ("6", "Bubble Sort (nama)", "-", "Data terurut A-Z", "Berhasil"),
-    ("7", "Insertion Sort (harga)", "-", "Data terurut termurah", "Berhasil"),
-    ("8", "Ubah Data", "ALT001", "Harga berubah", "Berhasil"),
-    ("9", "Hapus Data", "ALT022", "Data berkurang", "Berhasil"),
-    ("10", "Peminjaman", "ALT011, Andi, 2", "Stok berkurang, riwayat bertambah", "Berhasil"),
-    ("11", "Pengembalian", "ALT011, Andi, 2", "Stok bertambah, riwayat bertambah", "Berhasil"),
-    ("12", "Keluar", "0", "Program berhenti", "Berhasil"),
-]
-t = doc.add_table(rows=len(uji), cols=5)
-t.style = 'Table Grid'
-for i, row in enumerate(uji):
-    for j, val in enumerate(row):
-        c = t.cell(i, j); c.text = ""
-        rr = c.paragraphs[0].add_run(val)
-        if i == 0:
-            rr.bold = True; set_cell_background(c, "1F3A5F"); rr.font.color.rgb = RGBColor(255,255,255)
+def cari_by_kode(data, kode):
+    for i, item in enumerate(data):
+        if item["kode"] == kode.upper():
+            return item, i
+    return None, -1
 
-add_heading(doc, "4.2 Analisis Hasil", level=2)
-add_paragraph(doc,
-    "Linear Search berhasil menemukan data yang dicari dengan memeriksa setiap elemen. "
-    "Binary Search jauh lebih cepat karena membagi ruang pencarian, tetapi wajib mengurutkan "
-    "data terlebih dahulu. Bubble Sort dan Insertion Sort keduanya berhasil mengurutkan data "
-    "sesuai atribut. Untuk data kecil (22 record) perbedaan kecepatan tidak terasa, namun "
-    "secara teoritis Binary Search lebih efisien.")
+def waktu_sekarang():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
 
-add_heading(doc, "4.3 Kendala", level=2)
-for t in [
-    "Binary Search gagal jika data belum terurut, sehingga perlu pemanggilan bubble_sort sebelumnya.",
-    "Validasi input angka harus ditangani agar program tidak error saat pengguna memasukkan huruf.",
-    "Pada versi Streamlit, widget dengan tipe dan parameter sama perlu key unik untuk menghindari StreamlitDuplicateElementId.",
-]:
-    add_bullet(doc, t)
+def buat_audio_penjelasan(nama_algo, teks):
+    os.makedirs("audio", exist_ok=True)
+    path = os.path.join("audio", f"{nama_algo}.mp3")
+    if not os.path.exists(path):
+        try:
+            tts = gTTS(text=teks, lang='id', slow=False)
+            tts.save(path)
+        except Exception:
+            return None
+    return path
+
+def unique_categories(data):
+    """Mengambil kategori unik secara manual tanpa sorted()."""
+    seen = []
+    for item in data:
+        if item["kategori"] not in seen:
+            seen.append(item["kategori"])
+    # urutkan manual (bubble sort sederhana)
+    for i in range(len(seen) - 1):
+        for j in range(len(seen) - i - 1):
+            if seen[j] > seen[j + 1]:
+                seen[j], seen[j + 1] = seen[j + 1], seen[j]
+    return seen
 
 # ============================================================
-# BAB V KESIMPULAN DAN SARAN
+# HEADER
 # ============================================================
-add_heading(doc, "BAB V\nKESIMPULAN DAN SARAN", level=1)
-
-add_heading(doc, "5.1 Kesimpulan", level=2)
-for t in [
-    "Aplikasi gudang peralatan sekolah berbasis Python berhasil dibangun.",
-    "Linear Search dan Binary Search berhasil diterapkan dan diuji.",
-    "Bubble Sort dan Insertion Sort berhasil diimplementasikan manual tanpa fungsi bawaan.",
-    "Menu CRUD dan fitur transaksi peminjaman berjalan dengan baik dan tervalidasi.",
-    "Versi web interaktif dengan Streamlit memberikan nilai tambah pengalaman pengguna.",
-]:
-    add_bullet(doc, t)
-
-add_heading(doc, "5.2 Saran", level=2)
-for t in [
-    "Menambahkan penyimpanan permanen ke file CSV/JSON agar data tidak hilang saat program ditutup.",
-    "Menambahkan fitur ekspor laporan ke PDF atau Excel.",
-    "Mengembangkan ke GUI desktop (Tkinter) untuk pengalaman pengguna yang lebih baik.",
-    "Menambahkan autentikasi pengguna untuk versi web.",
-]:
-    add_bullet(doc, t)
+st.markdown("""
+<div class="glass" style="text-align:center; padding: 28px;">
+    <h1 style="margin:0; color:#1e3c72;">🏫 Gudang Peralatan Sekolah</h1>
+    <p style="margin:6px 0 0 0; color:#475569; font-size:1.05rem;">
+        Sistem Inventaris & Peminjaman Berbasis Python — Proyek Akhir Struktur Data
+    </p>
+</div>
+""", unsafe_allow_html=True)
 
 # ============================================================
-# DAFTAR REFERENSI
+# KPI CARDS
 # ============================================================
-add_heading(doc, "DAFTAR REFERENSI", level=1)
-for ref in [
-    "Cormen, T. H., Leiserson, C. E., Rivest, R. L., & Stein, C. (2009). Introduction to Algorithms (3rd ed.). MIT Press.",
-    "Sedgewick, R., & Wayne, K. (2011). Algorithms (4th ed.). Addison-Wesley.",
-    "Python Software Foundation. (2024). Python 3 Documentation. https://docs.python.org/3/",
-    "Streamlit. (2024). Streamlit Documentation. https://docs.streamlit.io/",
-]:
-    add_number(doc, ref)
+data = st.session_state.peralatan
+riwayat = st.session_state.riwayat
+
+total_barang = len(data)
+total_stok = sum(item["stok"] for item in data)
+total_nilai = sum(item["harga"] * item["stok"] for item in data)
+total_transaksi = len(riwayat)
+
+c1, c2, c3, c4 = st.columns(4)
+c1.markdown(f"""
+<div class="kpi-card kpi-blue">
+    <div class="kpi-label">📦 Total Jenis Barang</div>
+    <div class="kpi-value">{total_barang} item</div>
+</div>""", unsafe_allow_html=True)
+c2.markdown(f"""
+<div class="kpi-card kpi-green">
+    <div class="kpi-label">📊 Total Stok</div>
+    <div class="kpi-value">{total_stok} unit</div>
+</div>""", unsafe_allow_html=True)
+c3.markdown(f"""
+<div class="kpi-card kpi-orange">
+    <div class="kpi-label">💰 Total Nilai</div>
+    <div class="kpi-value">{format_rupiah(total_nilai)}</div>
+</div>""", unsafe_allow_html=True)
+c4.markdown(f"""
+<div class="kpi-card kpi-purple">
+    <div class="kpi-label">📜 Riwayat Transaksi</div>
+    <div class="kpi-value">{total_transaksi} transaksi</div>
+</div>""", unsafe_allow_html=True)
+
+st.markdown("<br>", unsafe_allow_html=True)
 
 # ============================================================
-# SIMPAN
+# TAB UTAMA
 # ============================================================
-output_file = "Laporan_UAS_GudangSekolah.docx"
-doc.save(output_file)
-print(f"✅ Laporan berhasil dibuat: {output_file}")
-print("👉 Buka file di Word, lalu File > Save As > PDF.")
+tab_data, tab_crud, tab_cari, tab_sort, tab_transaksi, tab_riwayat, tab_info = st.tabs([
+    "📋 Data Barang",
+    "✏️ Kelola Data",
+    "🔍 Searching",
+    "↕️ Sorting",
+    "🔄 Transaksi",
+    "📜 Riwayat",
+    "ℹ️ Info Algoritma"
+])
+
+# ---------- TAB DATA ----------
+with tab_data:
+    st.subheader("📋 Daftar Peralatan Sekolah")
+    kategori_list = ["Semua"] + unique_categories(data)
+    pilih_kat = st.selectbox("Filter Kategori:", kategori_list, key="filter_kategori")
+
+    data_tampil = data if pilih_kat == "Semua" else [i for i in data if i["kategori"] == pilih_kat]
+    if data_tampil:
+        rows = []
+        for item in data_tampil:
+            status = "🔴 Kritis" if item["stok"] < 5 else ("🟡 Menipis" if item["stok"] < 15 else "🟢 Aman")
+            rows.append({
+                "Kode": item["kode"], "Nama Barang": item["nama"], "Kategori": item["kategori"],
+                "Harga": format_rupiah(item["harga"]), "Stok": item["stok"], "Status": status
+            })
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.info(f"Menampilkan **{len(data_tampil)}** dari **{len(data)}** jenis barang.")
+    else:
+        st.warning("Tidak ada data.")
+
+# ---------- TAB CRUD ----------
+with tab_crud:
+    sub_t, sub_u, sub_h = st.tabs(["➕ Tambah", "✏️ Ubah", "🗑️ Hapus"])
+
+    with sub_t:
+        st.subheader("Tambah Peralatan Baru")
+        with st.form("form_tambah"):
+            c1, c2 = st.columns(2)
+            kode_baru = c1.text_input("Kode Barang", placeholder="ALT023", key="tambah_kode").strip().upper()
+            nama_baru = c2.text_input("Nama Peralatan", key="tambah_nama")
+            kategori_baru = c1.selectbox("Kategori", ["Furnitur", "Elektronik", "Lab", "Olahraga", "Kebersihan", "ATK"], key="tambah_kategori")
+            harga_baru = c2.number_input("Harga (Rp)", min_value=0, step=1000, key="tambah_harga")
+            stok_baru = c1.number_input("Stok Awal", min_value=0, step=1, key="tambah_stok")
+            submit = st.form_submit_button("➕ Tambah Barang", use_container_width=True)
+
+        if submit:
+            if not kode_baru or not nama_baru:
+                st.error("❌ Kode dan Nama wajib diisi.")
+            elif cari_by_kode(data, kode_baru)[0]:
+                st.error(f"❌ Kode {kode_baru} sudah ada.")
+            else:
+                st.session_state.peralatan.append({
+                    "kode": kode_baru, "nama": nama_baru, "kategori": kategori_baru,
+                    "harga": int(harga_baru), "stok": int(stok_baru)
+                })
+                st.success(f"✅ {nama_baru} ({kode_baru}) berhasil ditambahkan.")
+                st.rerun()
+
+    with sub_u:
+        st.subheader("Ubah Data Peralatan")
+        opsi_u = [f"{i['kode']} - {i['nama']}" for i in data]
+        pilih_u = st.selectbox("Pilih Barang:", opsi_u, key="ubah_pilih_barang")
+        kode_u = pilih_u.split(" - ")[0]
+        item_u, _ = cari_by_kode(data, kode_u)
+
+        if item_u:
+            with st.form("form_ubah"):
+                c1, c2 = st.columns(2)
+                nama_u = c1.text_input("Nama", value=item_u["nama"], key="ubah_nama")
+                kat_u = c2.selectbox("Kategori",
+                    ["Furnitur", "Elektronik", "Lab", "Olahraga", "Kebersihan", "ATK"],
+                    index=["Furnitur", "Elektronik", "Lab", "Olahraga", "Kebersihan", "ATK"].index(item_u["kategori"]),
+                    key="ubah_kategori"
+                )
+                harga_u = c1.number_input("Harga", min_value=0, value=item_u["harga"], step=1000, key="ubah_harga")
+                stok_u = c2.number_input("Stok", min_value=0, value=item_u["stok"], step=1, key="ubah_stok")
+                submit_u = st.form_submit_button("💾 Simpan Perubahan", use_container_width=True)
+
+            if submit_u:
+                item_u["nama"] = nama_u
+                item_u["kategori"] = kat_u
+                item_u["harga"] = int(harga_u)
+                item_u["stok"] = int(stok_u)
+                st.success(f"✅ Data {kode_u} berhasil diubah.")
+                st.rerun()
+
+    with sub_h:
+        st.subheader("Hapus Data Peralatan")
+        opsi_h = [f"{i['kode']} - {i['nama']}" for i in data]
+        pilih_h = st.selectbox("Pilih Barang:", opsi_h, key="hapus_pilih_barang")
+        kode_h = pilih_h.split(" - ")[0]
+
+        if st.button(f"🗑️ Hapus {kode_h}", type="primary", key="hapus_btn"):
+            item_h, idx_h = cari_by_kode(data, kode_h)
+            if item_h:
+                st.session_state.peralatan.pop(idx_h)
+                st.success(f"✅ {item_h['nama']} berhasil dihapus.")
+                st.rerun()
+
+# ---------- TAB SEARCHING ----------
+with tab_cari:
+    st.subheader("🔍 Pencarian Peralatan")
+    c1, c2, c3 = st.columns([2, 2, 3])
+    metode = c1.selectbox("Metode:", ["Linear Search", "Binary Search"], key="cari_metode")
+    atribut = c2.selectbox("Atribut:", ["kode", "nama"], key="cari_atribut")
+    kunci = c3.text_input("Kata Kunci:", placeholder="Contoh: ALT006 atau Proyektor", key="cari_kunci")
+
+    if st.button("🔍 Cari Sekarang", use_container_width=True, key="cari_btn"):
+        if not kunci.strip():
+            st.warning("Masukkan kata kunci.")
+        else:
+            if metode == "Linear Search":
+                hasil, idx = linear_search(data, atribut, kunci)
+            else:
+                hasil, idx = binary_search(data, atribut, kunci)
+
+            if hasil:
+                st.success(f"✅ Ditemukan dengan **{metode}** pada indeks ke-{idx}")
+                st.dataframe([{
+                    "Kode": hasil["kode"], "Nama": hasil["nama"], "Kategori": hasil["kategori"],
+                    "Harga": format_rupiah(hasil["harga"]), "Stok": hasil["stok"]
+                }], use_container_width=True, hide_index=True)
+            else:
+                st.error(f"❌ Data dengan {atribut} '{kunci}' tidak ditemukan.")
+
+# ---------- TAB SORTING ----------
+with tab_sort:
+    st.subheader("↕️ Pengurutan Data (Manual)")
+    c1, c2, c3 = st.columns(3)
+    algo = c1.selectbox("Algoritma:", ["Bubble Sort", "Insertion Sort"], key="sort_algo")
+    sort_by = c2.selectbox("Atribut:", ["nama", "harga", "stok"], key="sort_atribut")
+    order = c3.selectbox("Arah:", ["Ascending", "Descending"], key="sort_arah")
+
+    if st.button("↕️ Urutkan Sekarang", use_container_width=True, key="sort_btn"):
+        asc = (order == "Ascending")
+        hasil = bubble_sort(data, sort_by, asc) if algo == "Bubble Sort" else insertion_sort(data, sort_by, asc)
+        st.success(f"✅ Diurutkan dengan **{algo}** berdasarkan **{sort_by}** ({order}).")
+        st.dataframe([{
+            "Kode": h["kode"], "Nama": h["nama"], "Kategori": h["kategori"],
+            "Harga": format_rupiah(h["harga"]), "Stok": h["stok"]
+        } for h in hasil], use_container_width=True, hide_index=True)
+
+# ---------- TAB TRANSAKSI ----------
+with tab_transaksi:
+    st.subheader("🔄 Catat Transaksi")
+    with st.form("form_transaksi"):
+        c1, c2 = st.columns(2)
+        jenis = c1.selectbox("Jenis Transaksi:", ["PEMINJAMAN", "PENGAMBILAN", "PENGEMBALIAN", "STOK MASUK"], key="trx_jenis")
+        opsi_b = [f"{i['kode']} - {i['nama']} (stok: {i['stok']})" for i in data]
+        pilih_b = c2.selectbox("Pilih Barang:", opsi_b, key="trx_barang")
+        kode_trx = pilih_b.split(" - ")[0]
+        nama_orang = c1.text_input("Nama Peminjam/Pengambil/Petugas", key="trx_nama")
+        jumlah = c2.number_input("Jumlah", min_value=1, step=1, key="trx_jumlah")
+        ket = st.text_input("Keterangan (opsional)", key="trx_ket")
+        submit_trx = st.form_submit_button("🔄 Simpan Transaksi", use_container_width=True)
+
+    if submit_trx:
+        item_t, _ = cari_by_kode(data, kode_trx)
+        if not item_t:
+            st.error("Barang tidak ditemukan.")
+        elif not nama_orang.strip():
+            st.error("Nama wajib diisi.")
+        elif jenis in ("PEMINJAMAN", "PENGAMBILAN") and jumlah > item_t["stok"]:
+            st.error(f"Stok tidak cukup! Tersedia: {item_t['stok']}")
+        else:
+            if jenis in ("PEMINJAMAN", "PENGAMBILAN"):
+                item_t["stok"] -= jumlah
+            else:
+                item_t["stok"] += jumlah
+            st.session_state.riwayat.insert(0, {
+                "tanggal": waktu_sekarang(), "jenis": jenis, "kode": item_t["kode"],
+                "nama_barang": item_t["nama"], "nama_orang": nama_orang,
+                "jumlah": int(jumlah), "keterangan": ket or "-"
+            })
+            st.success(f"✅ {jenis} dicatat. Stok {item_t['nama']} sekarang: {item_t['stok']}")
+            st.rerun()
+
+# ---------- TAB RIWAYAT ----------
+with tab_riwayat:
+    st.subheader("📜 Riwayat Transaksi")
+    if not riwayat:
+        st.info("Belum ada transaksi.")
+    else:
+        filter_j = st.multiselect("Filter Jenis:",
+            ["PEMINJAMAN", "PENGAMBILAN", "PENGEMBALIAN", "STOK MASUK"],
+            default=["PEMINJAMAN", "PENGAMBILAN", "PENGEMBALIAN", "STOK MASUK"],
+            key="riwayat_filter")
+        rf = [r for r in riwayat if r["jenis"] in filter_j]
+        st.dataframe([{
+            "Tanggal": r["tanggal"], "Jenis": r["jenis"], "Kode": r["kode"],
+            "Nama Barang": r["nama_barang"], "Nama Orang": r["nama_orang"],
+            "Jumlah": r["jumlah"], "Keterangan": r["keterangan"]
+        } for r in rf], use_container_width=True, hide_index=True)
+        st.info(f"Menampilkan **{len(rf)}** dari **{len(riwayat)}** transaksi.")
+
+# ---------- TAB INFO ALGORITMA + AUDIO ----------
+with tab_info:
+    st.subheader("ℹ️ Penjelasan Algoritma & Audio")
+    st.caption("Klik tombol 🔊 pada tiap algoritma untuk mendengar penjelasan singkat (suara Bahasa Indonesia).")
+
+    algoritma_list = [
+        ("linear", "🔍 1. Linear Search", "algo-linear",
+         "Linear Search adalah algoritma pencarian yang memeriksa setiap elemen data satu per satu dari awal hingga akhir. "
+         "Algoritma ini memiliki kompleksitas waktu O(n), sehingga cocok digunakan pada data yang belum terurut.",
+         "Linear Search adalah algoritma pencarian yang memeriksa setiap elemen data satu per satu dari awal hingga akhir. "
+         "Kompleksitas waktunya adalah O n, sehingga cocok digunakan pada data yang belum terurut."),
+
+        ("binary", "🔍 2. Binary Search", "algo-binary",
+         "Binary Search adalah algoritma pencarian efisien dengan kompleksitas O(log n). "
+         "Algoritma ini membagi ruang pencarian menjadi dua bagian menggunakan indeks low, high, dan mid. "
+         "Syarat wajib: data harus sudah terurut terlebih dahulu sebelum pencarian dilakukan.",
+         "Binary Search adalah algoritma pencarian efisien dengan kompleksitas O log n. "
+         "Algoritma ini membagi ruang pencarian menjadi dua bagian menggunakan indeks low, high, dan mid. "
+         "Syarat wajib, data harus sudah terurut terlebih dahulu sebelum pencarian dilakukan."),
+
+        ("bubble", "↕️ 3. Bubble Sort", "algo-bubble",
+         "Bubble Sort adalah algoritma pengurutan yang membandingkan dua elemen bersebelahan dan menukarnya jika urutannya salah. "
+         "Proses ini diulang hingga seluruh data terurut. Kompleksitas waktunya O(n kuadrat).",
+         "Bubble Sort adalah algoritma pengurutan yang membandingkan dua elemen bersebelahan, dan menukarnya jika urutannya salah. "
+         "Proses ini diulang hingga seluruh data terurut. Kompleksitas waktunya adalah O n kuadrat."),
+
+        ("insertion", "↕️ 4. Insertion Sort", "algo-insertion",
+         "Insertion Sort adalah algoritma pengurutan yang membangun bagian terurut satu per satu, "
+         "dengan menyisipkan setiap elemen ke posisi yang tepat pada bagian kiri yang sudah terurut. "
+         "Kompleksitas waktunya juga O(n kuadrat), namun efisien untuk data kecil atau hampir terurut.",
+         "Insertion Sort adalah algoritma pengurutan yang membangun bagian terurut satu per satu, "
+         "dengan menyisipkan setiap elemen ke posisi yang tepat pada bagian kiri yang sudah terurut. "
+         "Kompleksitas waktunya juga O n kuadrat, namun efisien untuk data kecil atau hampir terurut."),
+    ]
+
+    for key, judul, kelas, deskripsi, teks_audio in algoritma_list:
+        st.markdown(f"""
+        <div class="algo-card {kelas}">
+            <h4>{judul}</h4>
+            <p>{deskripsi}</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        col_btn, col_audio = st.columns([1, 4])
+
+        with col_btn:
+            if st.button("🔊 Putar", key=f"btn_audio_{key}", use_container_width=True):
+                audio_path = buat_audio_penjelasan(key, teks_audio)
+                if audio_path:
+                    st.session_state[f"audio_{key}"] = audio_path
+                else:
+                    st.warning("Gagal membuat audio (periksa koneksi internet).")
+
+        with col_audio:
+            if f"audio_{key}" in st.session_state:
+                st.audio(st.session_state[f"audio_{key}"], format="audio/mp3")
+
+    st.divider()
+    st.markdown("""
+    ### 📌 Checklist Ketentuan Proyek
+    - ✅ Aplikasi terminal Python (`aplikasi_gudang_sekolah.py`)
+    - ✅ 22 record data uji
+    - ✅ Linear Search & Binary Search manual (dalam `def`)
+    - ✅ Bubble Sort & Insertion Sort manual (tanpa `.sort()` / `sorted()`)
+    - ✅ Menu CRUD lengkap
+    - ✅ Validasi input & pesan data tidak ditemukan
+    - ✅ Fitur tambahan: stok masuk, pengambilan, peminjaman, pengembalian, riwayat
+    - ✅ **Nilai plus:** Website interaktif + latar belakang bertema + audio penjelasan algoritma
+    """)
+
+# ============================================================
+# SIDEBAR
+# ============================================================
+with st.sidebar:
+    st.markdown("""
+    <h2 style="color:#fff;">📌 Informasi Proyek</h2>
+    <p style="color:#cbd5e1; line-height:1.8;">
+    <b>Judul:</b> Gudang Peralatan Sekolah<br>
+    <b>Tema:</b> Inventaris Barang<br>
+    <b>Mata Kuliah:</b> Struktur Data<br>
+    <b>Prodi:</b> Teknik Informatika S-1<br>
+    <b>Semester:</b> 3 — Tahun 2026
+    </p>
+    """, unsafe_allow_html=True)
+
+    st.divider()
+    st.header("📊 Statistik Cepat")
+   
